@@ -466,15 +466,34 @@ function drawGhost(g) {
   ctx.fill();
 }
 
-function tick() {
-  if (!running) return;
-  movePac(pac.speed);
-  eatDots();
-  updateGhosts();
-  checkGhostCollisions();
-  if (frightenedTimer > 0) frightenedTimer--;
-  draw();
-  requestAnimationFrame(tick);
+// Only the newest loop is allowed to run, so starting a new game can never
+// leave an older loop running alongside it (which made the game speed up).
+let loopId = 0;
+
+function tick(myLoop) {
+  if (!running || myLoop !== loopId) return;
+  try {
+    movePac(pac.speed);
+    eatDots();
+    updateGhosts();
+    checkGhostCollisions();
+    if (frightenedTimer > 0) frightenedTimer--;
+    draw();
+  } catch (err) {
+    // Never die silently: a thrown frame would otherwise break the rAF chain
+    // and freeze the game with no explanation.
+    running = false;
+    console.error("Chauncey-Man stopped on an error:", err);
+    showMessage("SOMETHING BROKE", "See the browser console");
+    return;
+  }
+  requestAnimationFrame(() => tick(myLoop));
+}
+
+function startLoop() {
+  loopId++;
+  const myLoop = loopId;
+  requestAnimationFrame(() => tick(myLoop));
 }
 
 function setDirFromKey(e) {
@@ -502,11 +521,13 @@ function setDirFromKey(e) {
 window.addEventListener("keydown", setDirFromKey);
 
 startBtn.addEventListener("click", () => {
+  // Drop focus, or a later Space/Enter re-clicks the button and restarts the game.
+  startBtn.blur();
   init();
   messageEl.classList.add("hidden");
   running = true;
   draw();
-  requestAnimationFrame(tick);
+  startLoop();
 });
 
 init();
